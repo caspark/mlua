@@ -17,6 +17,7 @@ use crate::scope::Scope;
 use crate::stdlib::StdLib;
 use crate::string::String;
 use crate::table::Table;
+#[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
 use crate::thread::Thread;
 use crate::traits::{FromLua, FromLuaMulti, IntoLua, IntoLuaMulti};
 use crate::types::{
@@ -78,6 +79,17 @@ pub enum GCMode {
     Generational,
 }
 
+/// Selects which dlua debug library is loaded when [`StdLib::DEBUG`] is requested.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DluaDebugMode {
+    /// Do not load a debug library.
+    None,
+    /// Load the partial debug library.
+    Partial,
+    /// Load the full debug library.
+    Full,
+}
+
 /// Controls Lua interpreter behavior such as Rust panics handling.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
@@ -95,6 +107,12 @@ pub struct LuaOptions {
     /// [`pcall`]: https://www.lua.org/manual/5.4/manual.html#pdf-pcall
     /// [`xpcall`]: https://www.lua.org/manual/5.4/manual.html#pdf-xpcall
     pub catch_rust_panics: bool,
+
+    /// Debug library mode used by dlua52 backends.
+    ///
+    /// Default: [`DluaDebugMode::Partial`]
+    #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+    pub dlua_debug_mode: DluaDebugMode,
 
     /// Max size of thread (coroutine) object pool used to execute asynchronous functions.
     ///
@@ -117,6 +135,8 @@ impl LuaOptions {
     pub const fn new() -> Self {
         LuaOptions {
             catch_rust_panics: true,
+            #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+            dlua_debug_mode: DluaDebugMode::Partial,
             #[cfg(feature = "async")]
             thread_pool_size: 0,
         }
@@ -128,6 +148,14 @@ impl LuaOptions {
     #[must_use]
     pub const fn catch_rust_panics(mut self, enabled: bool) -> Self {
         self.catch_rust_panics = enabled;
+        self
+    }
+
+    /// Sets debug library mode for dlua52 backends.
+    #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+    #[must_use]
+    pub const fn dlua_debug_mode(mut self, mode: DluaDebugMode) -> Self {
+        self.dlua_debug_mode = mode;
         self
     }
 
@@ -207,7 +235,7 @@ impl Lua {
     ///
     /// See [`StdLib`] documentation for a list of unsafe modules that cannot be loaded.
     pub fn new_with(libs: StdLib, options: LuaOptions) -> Result<Lua> {
-        #[cfg(not(feature = "luau"))]
+        #[cfg(not(any(feature = "luau", feature = "dlua52-rs", feature = "dlua52-c")))]
         if libs.contains(StdLib::DEBUG) {
             return Err(Error::SafetyError(
                 "The unsafe `debug` module can't be loaded using safe `new_with`".to_string(),
@@ -222,7 +250,7 @@ impl Lua {
 
         let lua = unsafe { Self::inner_new(libs, options) };
 
-        #[cfg(not(feature = "luau"))]
+        #[cfg(not(any(feature = "luau", feature = "dlua52-rs", feature = "dlua52-c")))]
         if libs.contains(StdLib::PACKAGE) {
             mlua_expect!(lua.disable_c_modules(), "Error disabling C modules");
         }
@@ -243,12 +271,14 @@ impl Lua {
         let mut _symbols: Vec<*const extern "C-unwind" fn()> =
             vec![ffi::lua_isuserdata as _, ffi::lua_tocfunction as _];
 
-        #[cfg(not(feature = "luau"))]
+        #[cfg(not(any(feature = "luau", feature = "dlua52-rs", feature = "dlua52-c")))]
         _symbols.extend_from_slice(&[
             ffi::lua_atpanic as _,
             ffi::luaL_loadstring as _,
             ffi::luaL_openlibs as _,
         ]);
+        #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+        _symbols.extend_from_slice(&[ffi::lua_atpanic as _, ffi::luaL_loadstring as _]);
         #[cfg(any(feature = "lua55", feature = "lua54", feature = "lua53", feature = "lua52"))]
         {
             _symbols.push(ffi::lua_getglobal as _);
@@ -1483,6 +1513,7 @@ impl Lua {
     /// Wraps a Lua function into a new thread (or coroutine).
     ///
     /// Equivalent to `coroutine.create`.
+    #[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
     pub fn create_thread(&self, func: Function) -> Result<Thread> {
         unsafe { self.lock().create_thread(&func) }
     }
@@ -1708,6 +1739,7 @@ impl Lua {
     ///
     /// For calls to `Lua` this will be the main Lua thread, for parameters given to a callback,
     /// this will be whatever Lua thread called the callback.
+    #[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
     pub fn current_thread(&self) -> Thread {
         let lua = self.lock();
         let state = lua.state();
@@ -2283,6 +2315,7 @@ impl Lua {
     }
 
     #[cfg(not(feature = "luau"))]
+    #[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
     fn disable_c_modules(&self) -> Result<()> {
         let package: Table = self.globals().get("package")?;
 

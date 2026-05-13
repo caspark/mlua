@@ -195,6 +195,16 @@ pub unsafe fn luaL_newmetatable(L: *mut lua_State, tname: *const c_char) -> c_in
     }
 }
 
+#[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+#[inline(always)]
+pub unsafe fn luaL_tolstring(L: *mut lua_State, idx: c_int, len: *mut usize) -> *const c_char {
+    // dlua exports a real luaL_tolstring. Reuse it instead of this module's
+    // compatibility implementation, which depends on stock Lua variadic
+    // lua_pushfstring/luaL_error symbols that dlua52-rs intentionally does not export.
+    super::lauxlib::luaL_tolstring_(L, idx, len)
+}
+
+#[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
 pub unsafe fn luaL_tolstring(L: *mut lua_State, mut idx: c_int, len: *mut usize) -> *const c_char {
     idx = lua_absindex(L, idx);
     if luaL_callmeta(L, idx, cstr!("__tostring")) == 0 {

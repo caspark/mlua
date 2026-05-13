@@ -69,6 +69,15 @@
 #![allow(clippy::ptr_eq)]
 #![allow(unsafe_op_in_unsafe_fn)]
 
+#[cfg(all(feature = "async", any(feature = "dlua52-rs", feature = "dlua52-c")))]
+compile_error!("the async feature is not supported with dlua52 backends");
+
+#[cfg(all(feature = "module", any(feature = "dlua52-rs", feature = "dlua52-c")))]
+compile_error!("the module feature is not supported with dlua52 backends");
+
+#[cfg(all(feature = "dlua52-rs", feature = "dlua52-c"))]
+compile_error!("features dlua52-rs and dlua52-c are mutually exclusive");
+
 #[macro_use]
 mod macros;
 
@@ -106,10 +115,11 @@ pub use crate::error::{Error, ErrorContext, ExternalError, ExternalResult, Resul
 pub use crate::function::{Function, FunctionInfo};
 pub use crate::multi::{MultiValue, Variadic};
 pub use crate::scope::Scope;
-pub use crate::state::{GCMode, Lua, LuaOptions, WeakLua};
+pub use crate::state::{DluaDebugMode, GCMode, Lua, LuaOptions, WeakLua};
 pub use crate::stdlib::StdLib;
 pub use crate::string::{BorrowedBytes, BorrowedStr, String};
 pub use crate::table::{Table, TablePairs, TableSequence};
+#[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
 pub use crate::thread::{Thread, ThreadStatus};
 pub use crate::traits::{
     FromLua, FromLuaMulti, IntoLua, IntoLuaMulti, LuaNativeFn, LuaNativeFnMut, ObjectLike,

@@ -8,6 +8,9 @@
 
 use std::os::raw::c_int;
 
+#[cfg(feature = "dlua52-rs")]
+extern crate dlua_rs as _;
+
 #[cfg(any(feature = "lua55", doc))]
 pub use lua55::*;
 

@@ -26,6 +26,8 @@ members = [
 ]
 
 [features]
+dlua52-rs = ["lua52", "ffi/dlua52-rs"]
+dlua52-c = ["lua52", "ffi/dlua52-c"]
 lua55 = ["ffi/lua55"]
 lua54 = ["ffi/lua54"]
 lua53 = ["ffi/lua53"]

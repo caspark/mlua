@@ -10,7 +10,7 @@ impl StdLib {
         feature = "lua55",
         feature = "lua54",
         feature = "lua53",
-        feature = "lua52",
+        all(feature = "lua52", not(any(feature = "dlua52-rs", feature = "dlua52-c"))),
         feature = "luau"
     ))]
     #[cfg_attr(
@@ -19,7 +19,7 @@ impl StdLib {
             feature = "lua55",
             feature = "lua54",
             feature = "lua53",
-            feature = "lua52",
+            all(feature = "lua52", not(any(feature = "dlua52-rs", feature = "dlua52-c"))),
             feature = "luau"
         )))
     )]
@@ -29,11 +29,12 @@ impl StdLib {
     pub const TABLE: StdLib = StdLib(1 << 1);
 
     /// [`io`](https://www.lua.org/manual/5.4/manual.html#6.8) library
-    #[cfg(not(feature = "luau"))]
+    #[cfg(not(any(feature = "luau", feature = "dlua52-rs", feature = "dlua52-c")))]
     #[cfg_attr(docsrs, doc(cfg(not(feature = "luau"))))]
     pub const IO: StdLib = StdLib(1 << 2);
 
     /// [`os`](https://www.lua.org/manual/5.4/manual.html#6.9) library
+    #[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
     pub const OS: StdLib = StdLib(1 << 3);
 
     /// [`string`](https://www.lua.org/manual/5.4/manual.html#6.4) library
@@ -59,7 +60,7 @@ impl StdLib {
     pub const MATH: StdLib = StdLib(1 << 7);
 
     /// [`package`](https://www.lua.org/manual/5.4/manual.html#6.3) library
-    #[cfg(not(feature = "luau"))]
+    #[cfg(not(any(feature = "luau", feature = "dlua52-rs", feature = "dlua52-c")))]
     #[cfg_attr(docsrs, doc(cfg(not(feature = "luau"))))]
     pub const PACKAGE: StdLib = StdLib(1 << 8);
 
@@ -91,7 +92,10 @@ impl StdLib {
     /// (**unsafe**) All standard libraries
     pub const ALL: StdLib = StdLib(u32::MAX);
     /// The safe subset of the standard libraries
-    #[cfg(not(feature = "luau"))]
+    #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+    pub const ALL_SAFE: StdLib =
+        StdLib(Self::TABLE.0 | Self::STRING.0 | Self::BIT.0 | Self::MATH.0 | Self::DEBUG.0);
+    #[cfg(not(any(feature = "luau", feature = "dlua52-rs", feature = "dlua52-c")))]
     pub const ALL_SAFE: StdLib = StdLib((1 << 30) - 1);
     #[cfg(feature = "luau")]
     pub const ALL_SAFE: StdLib = StdLib(u32::MAX);

@@ -34,7 +34,7 @@ use crate::util::{
 use crate::value::{Nil, Value};
 
 use super::extra::ExtraData;
-use super::{Lua, LuaOptions, WeakLua};
+use super::{DluaDebugMode, Lua, LuaOptions, WeakLua};
 
 #[cfg(not(feature = "luau"))]
 use crate::{
@@ -149,7 +149,12 @@ impl RawLua {
         let extra = rawlua.lock().extra.get();
 
         mlua_expect!(
-            load_std_libs(state, libs),
+            load_std_libs(
+                state,
+                libs,
+                #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+                options.dlua_debug_mode,
+            ),
             "Error during loading standard libraries"
         );
         (*extra).libs |= libs;
@@ -281,8 +286,10 @@ impl RawLua {
     /// [`StdLib`]: crate::StdLib
     pub(super) unsafe fn load_std_libs(&self, libs: StdLib) -> Result<()> {
         let is_safe = (*self.extra.get()).safe;
+        #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+        let _ = is_safe;
 
-        #[cfg(not(feature = "luau"))]
+        #[cfg(not(any(feature = "luau", feature = "dlua52-rs", feature = "dlua52-c")))]
         if is_safe && libs.contains(StdLib::DEBUG) {
             return Err(Error::SafetyError(
                 "the unsafe `debug` module can't be loaded in safe mode".to_string(),
@@ -295,10 +302,15 @@ impl RawLua {
             ));
         }
 
-        let res = load_std_libs(self.main_state(), libs);
+        let res = load_std_libs(
+            self.main_state(),
+            libs,
+            #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+            DluaDebugMode::Partial,
+        );
 
         // If `package` library loaded into a safe lua state then disable C modules
-        #[cfg(not(feature = "luau"))]
+        #[cfg(not(any(feature = "luau", feature = "dlua52-rs", feature = "dlua52-c")))]
         if is_safe {
             let curr_libs = (*self.extra.get()).libs;
             if (curr_libs ^ (curr_libs | libs)).contains(StdLib::PACKAGE) {
@@ -633,6 +645,7 @@ impl RawLua {
     /// Wraps a Lua function into a new thread (or coroutine).
     ///
     /// Takes function by reference.
+    #[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
     pub(crate) unsafe fn create_thread(&self, func: &Function) -> Result<Thread> {
         let state = self.state();
         let _sg = StackGuard::new(state);
@@ -658,7 +671,7 @@ impl RawLua {
     }
 
     /// Wraps a Lua function into a new or recycled thread (coroutine).
-    #[cfg(feature = "async")]
+    #[cfg(all(feature = "async", not(any(feature = "dlua52-rs", feature = "dlua52-c"))))]
     pub(crate) unsafe fn create_recycled_thread(&self, func: &Function) -> Result<Thread> {
         if let Some(index) = (*self.extra.get()).thread_pool.pop() {
             let thread_state = ffi::lua_tothread(self.ref_thread(), *index.0);
@@ -678,7 +691,7 @@ impl RawLua {
     }
 
     /// Returns the thread to the pool for later use.
-    #[cfg(feature = "async")]
+    #[cfg(all(feature = "async", not(any(feature = "dlua52-rs", feature = "dlua52-c"))))]
     pub(crate) unsafe fn recycle_thread(&self, thread: &mut Thread) {
         let extra = &mut *self.extra.get();
         if extra.thread_pool.len() < extra.thread_pool.capacity() {
@@ -1303,7 +1316,7 @@ impl RawLua {
         }
     }
 
-    #[cfg(feature = "async")]
+    #[cfg(all(feature = "async", not(any(feature = "dlua52-rs", feature = "dlua52-c"))))]
     pub(crate) fn create_async_callback(&self, func: AsyncCallback) -> Result<Function> {
         // Ensure that the coroutine library is loaded
         #[cfg(any(
@@ -1315,7 +1328,12 @@ impl RawLua {
         ))]
         unsafe {
             if !(*self.extra.get()).libs.contains(StdLib::COROUTINE) {
-                load_std_libs(self.main_state(), StdLib::COROUTINE)?;
+                load_std_libs(
+                    self.main_state(),
+                    StdLib::COROUTINE,
+                    #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+                    DluaDebugMode::Partial,
+                )?;
                 (*self.extra.get()).libs |= StdLib::COROUTINE;
             }
         }
@@ -1490,7 +1508,11 @@ impl RawLua {
 }
 
 // Uses 3 stack spaces
-unsafe fn load_std_libs(state: *mut ffi::lua_State, libs: StdLib) -> Result<()> {
+unsafe fn load_std_libs(
+    state: *mut ffi::lua_State,
+    libs: StdLib,
+    #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))] dlua_debug_mode: DluaDebugMode,
+) -> Result<()> {
     unsafe fn requiref(
         state: *mut ffi::lua_State,
         modname: *const c_char,
@@ -1529,7 +1551,7 @@ unsafe fn load_std_libs(state: *mut ffi::lua_State, libs: StdLib) -> Result<()> 
         feature = "lua55",
         feature = "lua54",
         feature = "lua53",
-        feature = "lua52",
+        all(feature = "lua52", not(any(feature = "dlua52-rs", feature = "dlua52-c"))),
         feature = "luau"
     ))]
     {
@@ -1542,11 +1564,12 @@ unsafe fn load_std_libs(state: *mut ffi::lua_State, libs: StdLib) -> Result<()> 
         requiref(state, ffi::LUA_TABLIBNAME, ffi::luaopen_table, 1)?;
     }
 
-    #[cfg(not(feature = "luau"))]
+    #[cfg(not(any(feature = "luau", feature = "dlua52-rs", feature = "dlua52-c")))]
     if libs.contains(StdLib::IO) {
         requiref(state, ffi::LUA_IOLIBNAME, ffi::luaopen_io, 1)?;
     }
 
+    #[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
     if libs.contains(StdLib::OS) {
         requiref(state, ffi::LUA_OSLIBNAME, ffi::luaopen_os, 1)?;
     }
@@ -1590,11 +1613,23 @@ unsafe fn load_std_libs(state: *mut ffi::lua_State, libs: StdLib) -> Result<()> 
         requiref(state, ffi::LUA_MATHLIBNAME, ffi::luaopen_math, 1)?;
     }
 
+    #[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
     if libs.contains(StdLib::DEBUG) {
         requiref(state, ffi::LUA_DBLIBNAME, ffi::luaopen_debug, 1)?;
     }
 
-    #[cfg(not(feature = "luau"))]
+    #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+    if libs.contains(StdLib::DEBUG) {
+        // dlua splits the debug library into partial/full entry points. Keep the
+        // StdLib flag stable and select the concrete library from LuaOptions.
+        match dlua_debug_mode {
+            DluaDebugMode::None => {}
+            DluaDebugMode::Partial => requiref(state, ffi::LUA_DBLIBNAME, ffi::luaopen_partialdebug, 1)?,
+            DluaDebugMode::Full => requiref(state, ffi::LUA_DBLIBNAME, ffi::luaopen_fulldebug, 1)?,
+        }
+    }
+
+    #[cfg(not(any(feature = "luau", feature = "dlua52-rs", feature = "dlua52-c")))]
     if libs.contains(StdLib::PACKAGE) {
         requiref(state, ffi::LUA_LOADLIBNAME, ffi::luaopen_package, 1)?;
     }

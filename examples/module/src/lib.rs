@@ -1,3 +1,6 @@
+#[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+compile_error!("module example requires dynamic Lua module support and does not work with dlua52 backends");
+
 use mlua::prelude::*;
 
 fn sum(_: &Lua, (a, b): (i64, i64)) -> LuaResult<i64> {

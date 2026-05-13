@@ -1,3 +1,6 @@
+#[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+compile_error!("async examples require coroutine support and do not work with dlua52 backends");
+
 use std::collections::HashMap;
 
 use http_body_util::BodyExt as _;

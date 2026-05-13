@@ -33,9 +33,12 @@ luau-vector4 = ["luau"]
 vendored = ["lua-src", "luajit-src"]
 external = []
 module = []
+dlua52-rs = ["lua52", "dep:dlua_rs"]
+dlua52-c = ["lua52"]
 
 [dependencies]
 libc = "0.2"
+dlua_rs = { path = "vendor/dlua52-rs", optional = true }
 
 [build-dependencies]
 cc = "1.0"

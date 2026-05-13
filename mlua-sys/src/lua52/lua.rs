@@ -125,8 +125,14 @@ unsafe extern "C-unwind" {
     //
     // Access functions (stack -> C)
     //
+    #[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
     pub fn lua_isnumber(L: *mut lua_State, idx: c_int) -> c_int;
+    #[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
     pub fn lua_isstring(L: *mut lua_State, idx: c_int) -> c_int;
+    #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+    pub fn lua_isnumberorstringconvertabletonumber(L: *mut lua_State, idx: c_int) -> c_int;
+    #[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+    pub fn lua_isstringornumberconvertabletostring(L: *mut lua_State, idx: c_int) -> c_int;
     pub fn lua_iscfunction(L: *mut lua_State, idx: c_int) -> c_int;
     pub fn lua_isuserdata(L: *mut lua_State, idx: c_int) -> c_int;
     pub fn lua_type(L: *mut lua_State, idx: c_int) -> c_int;
@@ -143,6 +149,18 @@ unsafe extern "C-unwind" {
     pub fn lua_touserdata(L: *mut lua_State, idx: c_int) -> *mut c_void;
     pub fn lua_tothread(L: *mut lua_State, idx: c_int) -> *mut lua_State;
     pub fn lua_topointer(L: *mut lua_State, idx: c_int) -> *const c_void;
+}
+
+#[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+#[inline(always)]
+pub unsafe fn lua_isnumber(L: *mut lua_State, idx: c_int) -> c_int {
+    lua_isnumberorstringconvertabletonumber(L, idx)
+}
+
+#[cfg(any(feature = "dlua52-rs", feature = "dlua52-c"))]
+#[inline(always)]
+pub unsafe fn lua_isstring(L: *mut lua_State, idx: c_int) -> c_int {
+    lua_isstringornumberconvertabletostring(L, idx)
 }
 
 //
@@ -180,6 +198,7 @@ unsafe extern "C-unwind" {
     pub fn lua_pushlstring_(L: *mut lua_State, s: *const c_char, l: usize) -> *const c_char;
     pub fn lua_pushstring(L: *mut lua_State, s: *const c_char) -> *const c_char;
     // lua_pushvfstring
+    #[cfg(not(any(feature = "dlua52-rs", feature = "dlua52-c")))]
     pub fn lua_pushfstring(L: *mut lua_State, fmt: *const c_char, ...) -> *const c_char;
     pub fn lua_pushcclosure(L: *mut lua_State, f: lua_CFunction, n: c_int);
     pub fn lua_pushboolean(L: *mut lua_State, b: c_int);
